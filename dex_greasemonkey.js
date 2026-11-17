@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dex Pair Clipboard & Tool Links
 // @namespace    http://example.com/
-// @version      2.3
+// @version      2.4
 // @description  Copy Solana DEX pair/token addresses, open GMGN/pump.fun/Twitter/Telegram links, hide unwanted coins, attach custom labels/notes, and export token data (including labels) to a .txt file.
 // @match        *://dexscreener.com/*
 // @match        *://*.dexscreener.com/*
@@ -47,9 +47,8 @@
     const OPEN_TAB_STALE_MS = 2 * 60 * 1000;
     const OPEN_TAB_CLEANUP_MS = 15000;
 
-    const ORPHAN_WRAPPER_GRACE_MS = 2500;
-    const SCAN_DELAY = 400;
-    const MIN_SCAN_INTERVAL = 200;
+    const SCAN_DELAY = 150;
+    const MIN_SCAN_INTERVAL = 100;
 
     const INJECTED_SELECTOR =
         '#dex-header-quick-links, ' +
@@ -90,25 +89,13 @@
 
     const storage = {
         get(key) {
-            try {
-                return localStorage.getItem(key);
-            } catch {
-                return null;
-            }
+            try { return localStorage.getItem(key); } catch { return null; }
         },
         set(key, value) {
-            try {
-                localStorage.setItem(key, value);
-            } catch (e) {
-                console.warn('localStorage write failed:', key, e);
-            }
+            try { localStorage.setItem(key, value); } catch (e) { console.warn('localStorage write failed:', key, e); }
         },
         remove(key) {
-            try {
-                localStorage.removeItem(key);
-            } catch (e) {
-                console.warn('localStorage remove failed:', key, e);
-            }
+            try { localStorage.removeItem(key); } catch (e) { console.warn('localStorage remove failed:', key, e); }
         }
     };
 
@@ -133,15 +120,9 @@
                 while (index < items.length) {
                     const current = index++;
                     try {
-                        results[current] = {
-                            ok: true,
-                            value: await iterator(items[current], current)
-                        };
+                        results[current] = { ok: true, value: await iterator(items[current], current) };
                     } catch (error) {
-                        results[current] = {
-                            ok: false,
-                            error
-                        };
+                        results[current] = { ok: false, error };
                     }
                 }
             }
@@ -263,15 +244,8 @@
         );
     }
 
-    const getMutationRoot = () =>
-        firstMatch([
-            '.ds-dex-table',
-            '[data-testid="pairs-scrollable"]',
-            '.scroller',
-            '.pair-list',
-            'main',
-            '#app'
-        ]) || document.body;
+    const getHeaderRoot = () =>
+        firstMatch(['thead', '.ds-dex-table', '.pair-list', '.scroller', 'main']) || document.body;
 
     const getDetailRoot = () =>
         firstMatch([
@@ -288,10 +262,6 @@
             'main',
             'body'
         ]) || document.body;
-
-    function getHeaderRoot() {
-        return firstMatch(['thead', '.ds-dex-table', '.pair-list', '.scroller', 'main']) || document.body;
-    }
 
     // ================================================================
     // Toast & Clipboard
@@ -383,11 +353,7 @@
 
     function loadPairInfoCache() {
         let parsed;
-        try {
-            parsed = JSON.parse(storage.get(CACHE_KEY));
-        } catch {
-            return;
-        }
+        try { parsed = JSON.parse(storage.get(CACHE_KEY)); } catch { return; }
         if (!parsed || typeof parsed !== 'object') return;
         const now = Date.now();
         for (const [pairId, entry] of Object.entries(parsed)) {
@@ -427,14 +393,8 @@
     function invalidatePairInfo(pairId) {
         if (!pairId) return;
         pairInfoCache.delete(pairId);
-
         let parsed;
-        try {
-            parsed = JSON.parse(storage.get(CACHE_KEY));
-        } catch {
-            return;
-        }
-
+        try { parsed = JSON.parse(storage.get(CACHE_KEY)); } catch { return; }
         if (!parsed || typeof parsed !== 'object') return;
         delete parsed[pairId];
         storage.set(CACHE_KEY, JSON.stringify(parsed));
@@ -454,11 +414,7 @@
 
     function loadHiddenPairs() {
         let parsed;
-        try {
-            parsed = JSON.parse(storage.get(HIDDEN_KEY));
-        } catch {
-            return;
-        }
+        try { parsed = JSON.parse(storage.get(HIDDEN_KEY)); } catch { return; }
         if (Array.isArray(parsed)) hiddenPairs = new Set(parsed);
     }
 
@@ -489,11 +445,7 @@
 
     function loadLabels() {
         let parsed;
-        try {
-            parsed = JSON.parse(storage.get(LABELS_KEY));
-        } catch {
-            return;
-        }
+        try { parsed = JSON.parse(storage.get(LABELS_KEY)); } catch { return; }
         if (!parsed || typeof parsed !== 'object') return;
 
         const next = Object.create(null);
@@ -501,18 +453,10 @@
             if (!entry) continue;
             if (typeof entry === 'string') {
                 if (entry.trim()) {
-                    next[pairId] = {
-                        text: entry.trim().slice(0, MAX_LABEL_LEN),
-                        color: DEFAULT_LABEL_COLOR,
-                        ts: Date.now()
-                    };
+                    next[pairId] = { text: entry.trim().slice(0, MAX_LABEL_LEN), color: DEFAULT_LABEL_COLOR, ts: Date.now() };
                 }
             } else if (typeof entry.text === 'string' && entry.text.trim()) {
-                next[pairId] = {
-                    text: entry.text.trim().slice(0, MAX_LABEL_LEN),
-                    color: typeof entry.color === 'string' ? entry.color : DEFAULT_LABEL_COLOR,
-                    ts: typeof entry.ts === 'number' ? entry.ts : Date.now()
-                };
+                next[pairId] = { text: entry.text.trim().slice(0, MAX_LABEL_LEN), color: typeof entry.color === 'string' ? entry.color : DEFAULT_LABEL_COLOR, ts: typeof entry.ts === 'number' ? entry.ts : Date.now() };
             }
         }
         pairLabels = next;
@@ -532,12 +476,7 @@
             removeLabel(pairId);
             return;
         }
-        pairLabels[pairId] = {
-            text: clean,
-            color: color || DEFAULT_LABEL_COLOR,
-            ts: Date.now()
-        };
-
+        pairLabels[pairId] = { text: clean, color: color || DEFAULT_LABEL_COLOR, ts: Date.now() };
         saveLabels();
         refreshLabelsUI();
         showToast('Label saved: ' + clean);
@@ -735,11 +674,7 @@
                             reject(new Error('Request failed: ' + response.status));
                             return;
                         }
-                        try {
-                            resolve(JSON.parse(response.responseText));
-                        } catch (e) {
-                            reject(e);
-                        }
+                        try { resolve(JSON.parse(response.responseText)); } catch (e) { reject(e); }
                     },
                     onerror: () => reject(new Error('Network error')),
                     ontimeout: () => reject(new Error('Request timed out'))
@@ -1260,7 +1195,15 @@
         const pairId = getPairIdFromHref(anchor.href);
         if (!pairId) return;
 
+        // Ensure we remove any existing wrapper attached to this anchor or duplicate wrappers in vicinity
         const existing = getCopyWrapper(anchor);
+        const parentContainer = anchor.parentElement;
+        if (parentContainer) {
+            parentContainer.querySelectorAll(`span[data-dex-copy-wrapper="1"][data-pair-id="${pairId}"]`).forEach(el => {
+                if (el !== existing) el.remove();
+            });
+        }
+
         if (existing) {
             if (existing.dataset.pairId === pairId) {
                 applyHideBtnState(existing.querySelector('button[data-dex-action-key="toggleHide"]'), hiddenPairs.has(pairId));
@@ -1279,6 +1222,15 @@
         const pairId = getDetailPairId();
         if (!pairId) return;
 
+        const root = getDetailRoot();
+        if (!root) return;
+
+        // Clean up duplicate detail toolbars if present
+        const existingList = root.querySelectorAll('#dex-detail-action-buttons');
+        if (existingList.length > 1) {
+            for (let i = 1; i < existingList.length; i++) existingList[i].remove();
+        }
+
         const existing = document.getElementById('dex-detail-action-buttons');
         if (existing) {
             applyLabelUI(existing);
@@ -1289,7 +1241,6 @@
         wrapper.id = 'dex-detail-action-buttons';
         wrapper.className = 'dex-btn-row dex-btn-row-detail';
 
-        const root = getDetailRoot();
         const heading = root.querySelector('h1, h2, .pair-name, .title, .pair-info, .detail-page__header, .pair-page-header, .pair-header');
 
         if (heading && heading.parentElement === root) {
@@ -1303,8 +1254,6 @@
     // Optimized Cleanup & DOM Scans
     // ================================================================
 
-    const orphanWrapperTimes = new Map();
-
     function cleanupCopyWrappers() {
         const anchors = [...document.querySelectorAll('a[href*="/solana/"]')];
         const anchorByPairId = new Map();
@@ -1314,32 +1263,17 @@
             if (pairId) anchorByPairId.set(pairId, anchor);
         }
 
+        // Remove duplicates and orphaned wrappers aggressively
+        const seenPairs = new Set();
         document.querySelectorAll('span[data-dex-copy-wrapper="1"]').forEach(wrapper => {
             if (wrapper.id === 'dex-detail-action-buttons') return;
             const pairId = wrapper.dataset.pairId;
 
-            if (!pairId) {
-                orphanWrapperTimes.delete(wrapper);
+            if (!pairId || seenPairs.has(pairId) || !anchorByPairId.has(pairId)) {
                 wrapper.remove();
                 return;
             }
-
-            const anchor = anchorByPairId.get(pairId);
-            if (anchor) {
-                orphanWrapperTimes.delete(wrapper);
-                if (anchor.nextElementSibling !== wrapper) {
-                    anchor.insertAdjacentElement('afterend', wrapper);
-                }
-                return;
-            }
-
-            const since = orphanWrapperTimes.get(wrapper);
-            if (!since) {
-                orphanWrapperTimes.set(wrapper, Date.now());
-            } else if (Date.now() - since > ORPHAN_WRAPPER_GRACE_MS) {
-                orphanWrapperTimes.delete(wrapper);
-                wrapper.remove();
-            }
+            seenPairs.add(pairId);
         });
     }
 
@@ -1372,7 +1306,12 @@
     }
 
     function insertHeaderQuickLinks() {
-        if (document.getElementById('dex-header-quick-links')) return;
+        const existing = document.getElementById('dex-header-quick-links');
+        if (isDetailPage()) {
+            existing?.remove();
+            return;
+        }
+        if (existing) return;
 
         const root = getHeaderRoot();
         const container = document.createElement('div');
@@ -1418,20 +1357,18 @@
             try {
                 cleanupCopyWrappers();
 
-                const anchors = document.querySelectorAll('a[href*="/solana/"]');
-                for (let i = 0; i < anchors.length; i++) {
-                    const anchor = anchors[i];
-                    const pairId = getPairIdFromHref(anchor.href);
-                    if (!pairId || anchor.closest('#dex-detail-action-buttons')) continue;
+                if (isDetailPage()) {
+                    insertDetailActionButtons();
+                } else {
+                    const anchors = document.querySelectorAll('a[href*="/solana/"]');
+                    for (let i = 0; i < anchors.length; i++) {
+                        const anchor = anchors[i];
+                        const pairId = getPairIdFromHref(anchor.href);
+                        if (!pairId || anchor.closest('#dex-detail-action-buttons')) continue;
 
-                    const row = getRowFromAnchor(anchor);
-                    row?.classList.toggle('dex-hidden-row', hiddenPairs.has(pairId));
+                        const row = getRowFromAnchor(anchor);
+                        row?.classList.toggle('dex-hidden-row', hiddenPairs.has(pairId));
 
-                    const existing = getCopyWrapper(anchor);
-                    if (existing) {
-                        applyHideBtnState(existing.querySelector('button[data-dex-action-key="toggleHide"]'), hiddenPairs.has(pairId));
-                        applyLabelUI(existing);
-                    } else {
                         insertCopyButton(anchor);
                     }
                 }
@@ -1440,7 +1377,7 @@
                 scanRunning = false;
                 if (scanAgain) {
                     scanAgain = false;
-                    scheduleDexScan(100);
+                    scheduleDexScan(50);
                 }
             }
         });
@@ -1456,42 +1393,24 @@
         }, Math.max(0, delay));
     }
 
-    function nodeContainsPairRow(node) {
-        if (!node || node.nodeType !== 1) return false;
-        return Boolean(node.matches?.('a[href*="/solana/"]') || node.querySelector?.('a[href*="/solana/"]'));
-    }
-
-    function attachDexListObserver(onActivity) {
+    function attachGlobalObserver() {
         let scheduled = false;
         const schedule = () => {
             if (scheduled) return;
             scheduled = true;
             setTimeout(() => {
                 scheduled = false;
-                onActivity();
+                insertHeaderQuickLinks();
+                scanDexscreenerLinks();
             }, SCAN_DELAY);
         };
 
         const observer = new MutationObserver(records => {
-            let relevant = false;
-            for (const record of records) {
-                if (isSelfMutation(record) || record.type !== 'childList') continue;
-
-                for (const node of record.addedNodes) {
-                    if (nodeContainsPairRow(node)) { relevant = true; break; }
-                }
-                if (relevant) break;
-
-                for (const node of record.removedNodes) {
-                    if (nodeContainsPairRow(node)) { relevant = true; break; }
-                }
-                if (relevant) break;
-            }
-            if (relevant) schedule();
+            if (records.every(isSelfMutation)) return;
+            schedule();
         });
 
         observer.observe(document.body, { childList: true, subtree: true });
-        return observer;
     }
 
     function observeDexscreener() {
@@ -1499,13 +1418,12 @@
         startOpenTabListener();
         setupActionListeners();
 
-        const onActivity = () => {
+        setTimeout(() => {
             insertHeaderQuickLinks();
-            debouncedScanDexscreenerLinks();
-        };
+            scanDexscreenerLinks();
+        }, SCAN_DELAY);
 
-        setTimeout(onActivity, SCAN_DELAY);
-        attachDexListObserver(onActivity);
+        attachGlobalObserver();
     }
 
     function observeDexscreenerDetail() {
@@ -1532,23 +1450,8 @@
             }
         });
 
-        let scheduled = false;
-        const scheduleDetail = () => {
-            if (scheduled) return;
-            scheduled = true;
-            setTimeout(() => {
-                scheduled = false;
-                insertDetailActionButtons();
-            }, SCAN_DELAY);
-        };
-
-        const observer = new MutationObserver(records => {
-            if (records.every(isSelfMutation)) return;
-            scheduleDetail();
-        });
-
-        observer.observe(document.body, { childList: true, subtree: true });
         setTimeout(insertDetailActionButtons, SCAN_DELAY);
+        attachGlobalObserver();
     }
 
     function initState() {
@@ -1609,9 +1512,7 @@
             if (!raw) return;
 
             let parsed;
-            try {
-                parsed = JSON.parse(raw);
-            } catch {
+            try { parsed = JSON.parse(raw); } catch {
                 showToast('Invalid JSON');
                 return;
             }
